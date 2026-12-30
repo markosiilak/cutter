@@ -69,16 +69,16 @@ func restrict(_ ranges: [TimeSpan], to selections: [TimeSpan]) -> [TimeSpan] {
     }
 }
 
-/// Final Cut's name for a video format. It rejects a sequence whose format it
-/// cannot identify.
-func formatName(width: Int, height: Int, rate: FrameRate) -> String {
+/// Final Cut's name for a standard video format. Other sizes, such as vertical
+/// video, must have no name: a made-up one makes the import warn.
+func formatName(width: Int, height: Int, rate: FrameRate) -> String? {
     let codes = ["23.98": "2398", "24.00": "24", "25.00": "25", "29.97": "2997", "30.00": "30",
                  "50.00": "50", "59.94": "5994", "60.00": "60"]
-    guard let code = codes[String(format: "%.2f", rate.fps)] else { return "FFVideoFormatRateUndefined" }
+    guard let code = codes[String(format: "%.2f", rate.fps)] else { return nil }
     switch (width, height) {
     case (1280, 720), (1920, 1080): return "FFVideoFormat\(height)p\(code)"
     case (3840, 2160), (4096, 2160): return "FFVideoFormat\(width)x\(height)p\(code)"
-    default: return "FFVideoFormatRateUndefined"
+    default: return nil
     }
 }
 
@@ -138,10 +138,14 @@ func makeFCPXML(media: MediaInfo, ranges: [TimeSpan], assetUID: String? = nil, b
     ]
     if let assetUID { assetAttributes.append(("uid", assetUID)) }
 
+    var formatAttributes = [("id", "r1")]
+    if let name = formatName(width: media.width, height: media.height, rate: rate) {
+        formatAttributes.append(("name", name))
+    }
+    formatAttributes += [("frameDuration", "\(rate.num)/\(rate.den)s"), ("width", String(media.width)),
+                         ("height", String(media.height)), ("colorSpace", media.colorSpace)]
     let resources = element("resources", [], [
-        element("format", [("id", "r1"), ("name", formatName(width: media.width, height: media.height, rate: rate)),
-                           ("frameDuration", "\(rate.num)/\(rate.den)s"),
-                           ("width", String(media.width)), ("height", String(media.height))]),
+        element("format", formatAttributes),
         element("asset", assetAttributes, [rep]),
     ])
     let sequence = element("sequence", [

@@ -19,6 +19,7 @@ struct MediaInfo {
     var dropFrame: Bool
     var audioChannels: Int
     var audioRate: Int
+    var colorSpace: String   // as FCPXML writes it
 
     var duration: Double { Double(durationFrames) / rate.fps }
 }
@@ -51,6 +52,14 @@ func loadMedia(url: URL) async throws -> MediaInfo {
         audioRate = Int(basic.mSampleRate)
     }
 
+    let transfer = try await video.load(.formatDescriptions).first
+        .flatMap { CMFormatDescriptionGetExtension($0, extensionKey: kCMFormatDescriptionExtension_TransferFunction) }
+        .map { String(describing: $0) }
+    let hlg = kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String
+    let pq = kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String
+    let colorSpace = transfer == hlg ? "9-18-9 (Rec. 2020 HLG)"
+        : transfer == pq ? "9-16-9 (Rec. 2020 PQ)" : "1-1-1 (Rec. 709)"
+
     let timecode = try await readTimecode(asset: asset)
 
     return MediaInfo(
@@ -60,15 +69,16 @@ func loadMedia(url: URL) async throws -> MediaInfo {
         width: Int(abs(oriented.width).rounded()),
         height: Int(abs(oriented.height).rounded()),
         durationFrames: Int((timeRange.duration.seconds * rate.fps).rounded()),
-        startFrame: timecode.frame,
+        startFrame: Int((timecode.seconds * rate.fps).rounded()),
         dropFrame: timecode.drop,
         audioChannels: channels,
-        audioRate: audioRate)
+        audioRate: audioRate,
+        colorSpace: colorSpace)
 }
 
 /// Camera files often start at a non-zero timecode; Final Cut addresses the
 /// media by it, so edits must be offset by the same amount.
-private func readTimecode(asset: AVAsset) async throws -> (frame: Int, drop: Bool) {
+private func readTimecode(asset: AVAsset) async throws -> (seconds: Double, drop: Bool) {
     guard let track = try await asset.loadTracks(withMediaType: .timecode).first,
           let format = try await track.load(.formatDescriptions).first
     else { return (0, false) }
@@ -90,7 +100,10 @@ private func readTimecode(asset: AVAsset) async throws -> (frame: Int, drop: Boo
         else { continue }
         // Big-endian frame number.
         let frame = bytes[0..<size].reduce(0) { $0 << 8 | Int($1) }
-        return (frame, drop)
+        // The timecode track counts at its own rate, which need not be the
+        // video's (59.94 fps cameras often count at 29.97).
+        let tick = CMTimeCodeFormatDescriptionGetFrameDuration(format).seconds
+        return (Double(frame) * tick, drop)
     }
     return (0, false)
 }
