@@ -1,0 +1,26 @@
+{
+  "name": "@siilak/cutter",
+  "version": "0.1.0",
+  "description": "Remove silence from videos using ffmpeg",
+  "license": "MIT",
+  "bin": {
+    "cutter": "bin/cutter.js"
+  },
+  "files": [
+    "bin/cutter.js",
+    "bin/cutter-*"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "video",
+    "audio",
+    "silence",
+    "ffmpeg",
+    "cli"
+  ]
+}
