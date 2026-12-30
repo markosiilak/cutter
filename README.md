@@ -143,6 +143,28 @@ asks for the permission again after a rebuild. Settings are in the ✂︎ menu.
 The default build is ad-hoc signed for your own Mac. Distributing it needs a
 Developer ID signature (`SIGN_IDENTITY`) and notarization.
 
+### DaVinci Resolve script
+
+`resolve/Cutter.py` is a DaVinci Resolve script that removes silence from the
+current timeline. It uses the `cutter` CLI for audio analysis and builds a new
+timeline containing only the speech parts of the clips on video track 1; the
+original media is untouched and nothing is re-encoded.
+
+```bash
+resolve/install.sh              # installs Cutter.py for the current user
+resolve/install.sh --uninstall
+```
+
+Restart DaVinci Resolve and run **Workspace > Scripts > Utility > Cutter**.
+The script analyzes the active timeline. If timeline mark in/out (I/O) is set,
+only that range is processed. Clips without audio (or with an unreadable media
+file) are kept whole, and the result window lists any skipped clips. The new
+timeline is named `<name> Cutter` and becomes the active timeline.
+
+The script needs `cutter` (on `PATH`, or `CUTTER_PATH`) and `ffmpeg`/`ffprobe`
+available. Only video track 1 is processed; transitions, color grades, effects
+and other tracks are not copied to the new timeline.
+
 ### MCP server
 
 `cutter --mcp` starts a [Model Context Protocol](https://modelcontextprotocol.io)

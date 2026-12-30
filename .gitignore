@@ -3,3 +3,5 @@ npm/bin/cutter-*
 node_modules/
 .DS_Store
 /fcp/build
+__pycache__/
+*.pyc
