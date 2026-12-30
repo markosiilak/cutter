@@ -21,7 +21,7 @@ private final class HoverView: NSView {
 /// Accepts clips from the Final Cut browser and files from Finder.
 final class DropView: NSView {
     var onDrop: ((NSPasteboard) -> Bool)?
-    let label = NSTextField(wrappingLabelWithString: "Lohista klipp siia\nFinal Cuti brauserist või Finderist")
+    let label = NSTextField(wrappingLabelWithString: "Drop a clip here\nFrom the Final Cut browser or Finder")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -58,7 +58,7 @@ final class DragOutView: NSView, NSDraggingSource {
         wantsLayer = true
         layer?.cornerRadius = 8
         layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-        let label = NSTextField(labelWithString: "⠿  Lohista mind Final Cuti sündmusele")
+        let label = NSTextField(labelWithString: "⠿  Drag me to a Final Cut event")
         label.textColor = .white
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -123,13 +123,13 @@ final class ExtensionViewController: NSViewController {
     private let dropView = DropView(frame: .zero)
     private let dragOut = DragOutView(frame: .zero)
     private let status = NSTextField(wrappingLabelWithString: "")
-    private let threshold = SliderRow(title: "Lävi", min: -60, max: -15, initial: -35, unit: "dB")
-    private let padding = SliderRow(title: "Varu", min: 0, max: 600, initial: 200, unit: "ms")
-    private let minSilence = SliderRow(title: "Min. paus", min: 100, max: 2000, initial: 300, unit: "ms")
-    private lazy var openButton = NSButton(title: "Ava Final Cutis", target: self, action: #selector(openInFinalCut))
-    private lazy var saveButton = NSButton(title: "Salvesta FCPXML…", target: self, action: #selector(save))
+    private let threshold = SliderRow(title: "Threshold", min: -60, max: -15, initial: -35, unit: "dB")
+    private let padding = SliderRow(title: "Padding", min: 0, max: 600, initial: 200, unit: "ms")
+    private let minSilence = SliderRow(title: "Min. pause", min: 100, max: 2000, initial: 300, unit: "ms")
+    private lazy var openButton = NSButton(title: "Open in Final Cut", target: self, action: #selector(openInFinalCut))
+    private lazy var saveButton = NSButton(title: "Save FCPXML…", target: self, action: #selector(save))
 
-    private lazy var wholeFile = NSButton(checkboxWithTitle: "Töötle terve fail, mitte ainult valik",
+    private lazy var wholeFile = NSButton(checkboxWithTitle: "Process the whole file, not just the selection",
                                           target: self, action: #selector(rebuildFromCheckbox))
     private var media: MediaInfo?
     private var clip: DroppedClip?
@@ -141,9 +141,9 @@ final class ExtensionViewController: NSViewController {
     private var analysed: (url: URL, info: MediaInfo, levels: [Double])?
 
     override func loadView() {
-        let choose = NSButton(title: "Vali fail…", target: self, action: #selector(chooseFile))
+        let choose = NSButton(title: "Choose File…", target: self, action: #selector(chooseFile))
         let buttons = NSStackView(views: [openButton, saveButton])
-        let paste = NSButton(title: "Kasuta timeline'i valikut", target: self, action: #selector(useSelection))
+        let paste = NSButton(title: "Use Timeline Selection", target: self, action: #selector(useSelection))
         let inputs = NSStackView(views: [paste, choose])
         let stack = NSStackView(views: [dropView, inputs, wholeFile, threshold, padding, minSilence, status, dragOut, buttons])
         stack.orientation = .vertical
@@ -169,8 +169,8 @@ final class ExtensionViewController: NSViewController {
         setOutput(nil)
         restoreAccess()
         status.stringValue = CGPreflightPostEventAccess()
-            ? "Vali timeline'il klipp ja vii hiir siia paneelile."
-            : "Vajuta „Kasuta timeline'i valikut“ ja luba Cutter: System Settings > Privacy & Security > Accessibility."
+            ? "Select a clip in the timeline and move the pointer over this panel."
+            : "Click “Use Timeline Selection” and allow Cutter: System Settings > Privacy & Security > Accessibility."
         view = root
     }
 
@@ -222,7 +222,7 @@ final class ExtensionViewController: NSViewController {
             guard explicit || pasteboard.changeCount != before else { return }
             let type = NSPasteboard.PasteboardType(timelinePasteboardType)
             guard let data = pasteboard.data(forType: type) else {
-                if explicit { self.status.stringValue = "Vali timeline'il klipp ja vii hiir siia paneelile (või vajuta ⌘C ja siis seda nuppu)." }
+                if explicit { self.status.stringValue = "Select a clip in the timeline and move the pointer over this panel (or press ⌘C and then this button)." }
                 return
             }
             do {
@@ -247,8 +247,8 @@ final class ExtensionViewController: NSViewController {
     /// Asks once for access to media outside the sandbox and remembers it.
     private func requestAccess(to url: URL) -> Bool {
         let panel = NSOpenPanel()
-        panel.message = "Cutter vajab luba faili „\(url.lastPathComponent)“ lugemiseks. Vali fail, selle kaust või kogu ketas."
-        panel.prompt = "Anna ligipääs"
+        panel.message = "Cutter needs permission to read the file “\(url.lastPathComponent)”. Choose the file, its folder, or the whole disk."
+        panel.prompt = "Grant Access"
         panel.canChooseDirectories = true
         panel.directoryURL = url.deletingLastPathComponent()
         guard panel.runModal() == .OK, let granted = panel.url,
@@ -298,11 +298,11 @@ final class ExtensionViewController: NSViewController {
         let url = resolve(clip)
         if url.startAccessingSecurityScopedResource() { scopedURL = url }
         if !FileManager.default.isReadableFile(atPath: url.path), !requestAccess(to: url) {
-            status.stringValue = "Ilma ligipääsuta ei saa faili „\(url.lastPathComponent)“ analüüsida."
+            status.stringValue = "Without access, the file “\(url.lastPathComponent)” cannot be analyzed."
             return
         }
         dropView.label.stringValue = url.lastPathComponent
-        status.stringValue = "Analüüsin heli…"
+        status.stringValue = "Analyzing audio…"
 
         if let analysed, analysed.url == url {
             media = analysed.info
@@ -322,7 +322,7 @@ final class ExtensionViewController: NSViewController {
                 self.rebuild()
             } catch is CancellationError {
             } catch {
-                self.status.stringValue = "\(error.localizedDescription)\nKui ligipääs puudub, kasuta nuppu „Vali fail…“."
+                self.status.stringValue = "\(error.localizedDescription)\nIf access is missing, use the “Choose File…” button."
             }
         }
     }
@@ -351,11 +351,11 @@ final class ExtensionViewController: NSViewController {
             let total = selections.isEmpty ? media.duration
                 : selections.reduce(0) { $0 + min($1.end, media.duration) - $1.start }
             let input = selections.isEmpty
-                ? "terve fail (\(clock(media.duration)))"
-                : "ainult valik \(clock(total)), fail on \(clock(media.duration))"
-            var text = "Sisend: \(input)\nTulemus: \(clock(project.keptSeconds)), \(project.clipCount) lõiku, "
-                + "eemaldatud \(clock(max(0, total - project.keptSeconds)))"
-            if clip.assetCount > 1 { text += "\nMitu klippi korraga ei toetata: töötlen ainult esimest." }
+                ? "whole file (\(clock(media.duration)))"
+                : "selection only \(clock(total)), file is \(clock(media.duration))"
+            var text = "Input: \(input)\nResult: \(clock(project.keptSeconds)), \(project.clipCount) cuts, "
+                + "removed \(clock(max(0, total - project.keptSeconds)))"
+            if clip.assetCount > 1 { text += "\nMultiple clips at once are not supported: processing only the first." }
             status.stringValue = text
             setOutput(project.xml)
         } catch {
@@ -370,7 +370,7 @@ final class ExtensionViewController: NSViewController {
         saveButton.isEnabled = xml != nil
     }
 
-    private var fileName: String { "\(media?.name ?? "cutter") (lõigatud).fcpxml" }
+    private var fileName: String { "\(media?.name ?? "cutter") (cut).fcpxml" }
 
     @objc private func openInFinalCut() {
         guard let xml = dragOut.xml else { return }

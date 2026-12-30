@@ -5,6 +5,6 @@ let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let alert = NSAlert()
 alert.messageText = "Cutter for Final Cut"
-alert.informativeText = "Laiendus on paigaldatud. Ava Final Cut Pro ja vali Window > Extensions > Cutter."
+alert.informativeText = "The extension is installed. Open Final Cut Pro and choose Window > Extensions > Cutter."
 app.activate()
 alert.runModal()

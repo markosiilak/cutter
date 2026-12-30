@@ -34,11 +34,11 @@ func frameRate(for fps: Double) -> FrameRate {
 func loadMedia(url: URL) async throws -> MediaInfo {
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     guard let video = try await asset.loadTracks(withMediaType: .video).first else {
-        throw CutterError("Failis pole videorada: \(url.lastPathComponent)")
+        throw CutterError("No video track in file: \(url.lastPathComponent)")
     }
     let (fps, size, transform, timeRange) = try await video.load(
         .nominalFrameRate, .naturalSize, .preferredTransform, .timeRange)
-    guard fps > 0 else { throw CutterError("Kaadrisagedust ei õnnestunud määrata.") }
+    guard fps > 0 else { throw CutterError("Could not determine the frame rate.") }
     let rate = frameRate(for: Double(fps))
     let oriented = size.applying(transform)
 

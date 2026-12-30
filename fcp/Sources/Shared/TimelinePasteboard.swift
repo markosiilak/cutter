@@ -15,10 +15,10 @@ private struct Archive {
         let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
         let xml = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         guard let root = try XMLDocument(data: xml).rootElement()?.children?.first as? XMLElement
-        else { throw CutterError("Lõikelaua andmeid ei õnnestunud lugeda.") }
+        else { throw CutterError("Could not read the clipboard data.") }
         let dict = Archive.dictionary(root)
         guard let list = dict["$objects"], let top = dict["$top"]
-        else { throw CutterError("Lõikelaua andmeid ei õnnestunud lugeda.") }
+        else { throw CutterError("Could not read the clipboard data.") }
         objects = list.children?.compactMap { $0 as? XMLElement } ?? []
         self.top = top
     }
@@ -76,7 +76,7 @@ private func parseRange(_ text: String?) -> (start: Double, duration: Double)? {
 func parseTimelinePasteboard(_ data: Data) throws -> DroppedClip {
     let outer = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     guard let inner = outer?["ffpasteboardobject"] as? Data else {
-        throw CutterError("Lõikelaual pole Final Cuti klippi.")
+        throw CutterError("The clipboard does not contain a Final Cut clip.")
     }
     let archive = try Archive(inner)
 
@@ -117,7 +117,7 @@ func parseTimelinePasteboard(_ data: Data) throws -> DroppedClip {
             guard let text = stored?.stringValue,
                   let bookmark = Data(base64Encoded: text, options: .ignoreUnknownCharacters),
                   let path = URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: bookmark)?.path
-            else { throw CutterError("Klipi faili asukohta ei leidnud. Kas fail on puudu?") }
+            else { throw CutterError("Could not find the clip's file location. Is the file missing?") }
             result = DroppedClip(url: URL(fileURLWithPath: path))
             result?.bookmark = bookmark
             result?.assetUID = id
@@ -125,12 +125,12 @@ func parseTimelinePasteboard(_ data: Data) throws -> DroppedClip {
         }
         let start = range.start - media.start
         guard start > -0.001, start + range.duration < media.duration + 0.05 else {
-            throw CutterError("Selle klipi ajakava ei toetata (liit-, sünk- või kiirusega muudetud klipp).")
+            throw CutterError("This clip's timeline is not supported (compound, synced, or retimed clip).")
         }
         result?.selections.append(TimeSpan(start: max(0, start), end: start + range.duration))
     }
 
-    guard var result else { throw CutterError("Valikus pole ühtegi videoklippi.") }
+    guard var result else { throw CutterError("The selection contains no video clips.") }
     if skipped > 0 { result.assetCount = 2 }
     return result
 }

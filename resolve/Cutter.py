@@ -75,7 +75,7 @@ def run_cutter_ranges(media_path, settings):
     cutter = find_cutter()
     if not cutter:
         raise CutterError(
-            "cutter CLI-d ei leitud. Paigalda cutter või sea CUTTER_PATH."
+            "cutter CLI not found. Install cutter or set CUTTER_PATH."
         )
     command = [
         cutter,
@@ -95,10 +95,10 @@ def run_cutter_ranges(media_path, settings):
             universal_newlines=True,
         )
     except OSError as exc:
-        raise CutterError("cutter CLI käivitamine ebaõnnestus: {}".format(exc))
+        raise CutterError("Could not run cutter CLI: {}".format(exc))
     if process.returncode != 0:
         message = (process.stderr or process.stdout or "").strip()
-        raise CutterError(message or "cutter lõpetas veaga ({}).".format(process.returncode))
+        raise CutterError(message or "cutter exited with an error ({}).".format(process.returncode))
     try:
         data = json.loads(process.stdout)
     except ValueError:
@@ -329,16 +329,16 @@ def copy_timeline_settings(old_timeline, new_timeline):
 
 def plan_timeline(project, timeline, settings, progress=None):
     if not find_cutter():
-        raise CutterError("cutter CLI-d ei leitud. Paigalda cutter või sea CUTTER_PATH.")
+        raise CutterError("cutter CLI not found. Install cutter or set CUTTER_PATH.")
     try:
         video_tracks = int(timeline.GetTrackCount("video"))
     except Exception:
         video_tracks = 0
     if video_tracks < 1:
-        raise CutterError("Timeline'il pole videoradu.")
+        raise CutterError("The timeline has no video tracks.")
     items = timeline.GetItemListInTrack("video", 1) or []
     if not items:
-        raise CutterError("Videorajal 1 pole ühtegi klippi.")
+        raise CutterError("Video track 1 has no clips.")
     items = sorted(items, key=lambda item: item.GetStart())
 
     mark_in, mark_out = timeline_mark(timeline)
@@ -351,24 +351,24 @@ def plan_timeline(project, timeline, settings, progress=None):
 
     for index, item in enumerate(items, 1):
         if progress:
-            progress("Analüüsin klippi {}/{}…".format(index, len(items)))
+            progress("Analyzing clip {}/{}…".format(index, len(items)))
         name = item_name(item)
         media_pool_item = item.GetMediaPoolItem()
         if not media_pool_item:
-            notes.append("{}: pole meediafailiga klipp (jätsin vahele).".format(name))
+            notes.append("{}: clip has no media file (skipped).".format(name))
             continue
         bounds = source_bounds(item)
         if not bounds:
-            notes.append("{}: allika ajapiirid puuduvad (jätsin vahele).".format(name))
+            notes.append("{}: source frame bounds are unavailable (skipped).".format(name))
             continue
         source_start, source_end = bounds
         trimmed = trim_to_mark(item, source_start, source_end, mark_in, mark_out)
         if trimmed is None:
-            notes.append("{}: jääb I/O vahemikust välja.".format(name))
+            notes.append("{}: outside the I/O range.".format(name))
             continue
         source_start, source_end = trimmed
         if source_end < source_start:
-            notes.append("{}: I/O vahemik ei jää klipi sisse.".format(name))
+            notes.append("{}: the I/O range does not overlap the clip.".format(name))
             continue
 
         fps = source_fps(media_pool_item, project)
@@ -385,15 +385,15 @@ def plan_timeline(project, timeline, settings, progress=None):
                     cache[path] = exc
             cached = cache[path]
             if isinstance(cached, Exception):
-                notes.append("{}: {} — hoidsin klipi terve.".format(name, cached))
+                notes.append("{}: {} — kept the clip whole.".format(name, cached))
             else:
                 ranges, _duration = cached
                 kept = ranges_to_source_frames(ranges, fps, source_start, source_end)
                 if not kept:
-                    notes.append("{}: valitud osas kõnet ei leitud.".format(name))
+                    notes.append("{}: no speech found in the selected part.".format(name))
         else:
             notes.append(
-                "{}: meediafaili ei leitud ({}) — hoidsin klipi terve.".format(name, path or "?")
+                "{}: media file not found ({}) — kept the clip whole.".format(name, path or "?")
             )
         if kept is None:
             kept = [(source_start, source_end)]
@@ -421,21 +421,21 @@ def cut_timeline(project, timeline, settings, progress=None):
     planned = plan_timeline(project, timeline, settings, progress)
     plan = planned["plan"]
     if not plan:
-        message = "Ühegi klippi jaoks ei jäänud vahemikke alles."
+        message = "No ranges remain for any clip."
         if planned["notes"]:
             message += " " + " ".join(planned["notes"])
         raise CutterError(message)
     media_pool = project.GetMediaPool()
     if not media_pool:
-        raise CutterError("Meediafond pole saadaval.")
+        raise CutterError("Media pool is not available.")
 
     new_name = unique_timeline_name(project, "{} Cutter".format(timeline.GetName()))
     new_timeline = media_pool.CreateEmptyTimeline(new_name)
     if not new_timeline:
-        raise CutterError("Uue timeline'i loomine ebaõnnestus (nimi: {}).".format(new_name))
+        raise CutterError("Could not create the new timeline (name: {}).".format(new_name))
     copy_timeline_settings(timeline, new_timeline)
     if not project.SetCurrentTimeline(new_timeline):
-        raise CutterError("Uue timeline'i aktiivseks seadmine ebaõnnestus.")
+        raise CutterError("Could not make the new timeline active.")
 
     for segment in plan:
         clip_info = {
@@ -446,7 +446,7 @@ def cut_timeline(project, timeline, settings, progress=None):
         appended = media_pool.AppendToTimeline([clip_info])
         if not appended:
             raise CutterError(
-                "Klipi {} lisamine timeline'ile ebaõnnestus.".format(segment["name"])
+                "Could not add clip {} to the timeline.".format(segment["name"])
             )
 
     return {
@@ -462,24 +462,24 @@ def cut_timeline(project, timeline, settings, progress=None):
 def read_settings(window):
     settings = dict(DEFAULT_SETTINGS)
     fields = (
-        ("threshold", "Lävi (dB)"),
-        ("padding", "Varu (ms)"),
-        ("min_silence", "Min. paus (ms)"),
-        ("window", "Aken (ms)"),
+        ("threshold", "Threshold (dB)"),
+        ("padding", "Padding (ms)"),
+        ("min_silence", "Min. pause (ms)"),
+        ("window", "Window (ms)"),
     )
     for key, label in fields:
         try:
             text = window.Find(key).Text.strip().replace(",", ".")
         except Exception:
-            raise CutterError("{} väärtust ei õnnestunud lugeda.".format(label))
+            raise CutterError("Could not read {}.".format(label))
         try:
             settings[key] = float(text)
         except ValueError:
-            raise CutterError("{} peab olema arv.".format(label))
+            raise CutterError("{} must be a number.".format(label))
     if settings["window"] <= 0:
-        raise CutterError("Aken peab olema suurem kui 0.")
+        raise CutterError("Window must be greater than 0.")
     if settings["padding"] < 0 or settings["min_silence"] < 0:
-        raise CutterError("Varu ja min. paus ei tohi olla negatiivsed.")
+        raise CutterError("Padding and min. pause cannot be negative.")
     return settings
 
 
@@ -496,36 +496,36 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
         {
             "ID": WINDOW_ID,
             "Geometry": [220, 160, 520, 500],
-            "WindowTitle": "Cutter – eemalda vaikus",
+            "WindowTitle": "Cutter – remove silence",
         },
         ui.VGroup([
-            ui.Label({"Text": "<b>Cutter — eemalda videost vaikus</b>", "Weight": 0}),
+            ui.Label({"Text": "<b>Cutter — remove silence from video</b>", "Weight": 0}),
             ui.Label({
-                "Text": "Analüüsib aktiivse timeline'i esimese videoraja klippe ja loob uue timeline'i, kus on alles ainult kõne.",
+                "Text": "Analyzes the clips on the first video track of the active timeline and creates a new timeline containing only speech.",
                 "WordWrap": True,
                 "Weight": 0,
             }),
             ui.HGroup({"Weight": 0}, [
-                ui.Label({"Text": "Lävi (dB):", "Weight": 1}),
+                ui.Label({"Text": "Threshold (dB):", "Weight": 1}),
                 ui.LineEdit({"ID": "threshold", "Text": "-35", "Weight": 1}),
             ]),
             ui.HGroup({"Weight": 0}, [
-                ui.Label({"Text": "Varu (ms):", "Weight": 1}),
+                ui.Label({"Text": "Padding (ms):", "Weight": 1}),
                 ui.LineEdit({"ID": "padding", "Text": "200", "Weight": 1}),
             ]),
             ui.HGroup({"Weight": 0}, [
-                ui.Label({"Text": "Min. paus (ms):", "Weight": 1}),
+                ui.Label({"Text": "Min. pause (ms):", "Weight": 1}),
                 ui.LineEdit({"ID": "min_silence", "Text": "300", "Weight": 1}),
             ]),
             ui.HGroup({"Weight": 0}, [
-                ui.Label({"Text": "Aken (ms):", "Weight": 1}),
+                ui.Label({"Text": "Window (ms):", "Weight": 1}),
                 ui.LineEdit({"ID": "window", "Text": "20", "Weight": 1}),
             ]),
             ui.Label({"ID": "info", "Text": "", "WordWrap": True, "Weight": 0}),
-            ui.TextEdit({"ID": "log", "Text": "Valmis.", "ReadOnly": True, "Weight": 1}),
+            ui.TextEdit({"ID": "log", "Text": "Ready.", "ReadOnly": True, "Weight": 1}),
             ui.HGroup({"Weight": 0}, [
-                ui.Button({"ID": "cut", "Text": "Tee lõik"}),
-                ui.Button({"ID": "close", "Text": "Sulge"}),
+                ui.Button({"ID": "cut", "Text": "Cut"}),
+                ui.Button({"ID": "close", "Text": "Close"}),
             ]),
         ]),
     )
@@ -537,7 +537,7 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
         except Exception:
             timeline = None
         if not timeline:
-            window.Find("info").Text = "Aktiivset timeline'i pole."
+            window.Find("info").Text = "No active timeline."
             return
         try:
             track_count = int(timeline.GetTrackCount("video"))
@@ -545,11 +545,11 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
         except Exception:
             clips = 0
         mark_in, mark_out = timeline_mark(timeline)
-        text = "Aktiivne timeline: {} (videorajal 1: {} klippi)".format(
+        text = "Active timeline: {} (video track 1: {} clips)".format(
             timeline.GetName(), clips
         )
         if mark_in is not None and mark_out is not None:
-            text += "\nKasutan I/O märgitud vahemikku: {}–{}".format(mark_in, mark_out)
+            text += "\nUsing the marked I/O range: {}–{}".format(mark_in, mark_out)
         window.Find("info").Text = text
 
     def on_close(_event):
@@ -557,7 +557,7 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
 
     def on_cut(_event):
         log = window.Find("log")
-        log.PlainText = "Alustan…"
+        log.PlainText = "Starting…"
         try:
             window.Update()
         except Exception:
@@ -565,10 +565,10 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
         try:
             project = resolve_obj.GetProjectManager().GetCurrentProject()
             if not project:
-                raise CutterError("Ühtegi projekti pole avatud.")
+                raise CutterError("No project is open.")
             timeline = project.GetCurrentTimeline()
             if not timeline:
-                raise CutterError("Aktiivset timeline'i pole.")
+                raise CutterError("No active timeline.")
             settings = read_settings(window)
 
             def progress(message):
@@ -580,9 +580,9 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
 
             summary = cut_timeline(project, timeline, settings, progress=progress)
             lines = [
-                "Valmis! Loodi uus timeline: {}".format(summary["name"]),
-                "Klippe: {}, segmente: {}".format(summary["clips"], summary["segments"]),
-                "Kestus: {:.2f} s → {:.2f} s (eemaldatud {:.2f} s)".format(
+                "Done! Created a new timeline: {}".format(summary["name"]),
+                "Clips: {}, segments: {}".format(summary["clips"], summary["segments"]),
+                "Duration: {:.2f} s → {:.2f} s (removed {:.2f} s)".format(
                     summary["source_seconds"],
                     summary["kept_seconds"],
                     max(0.0, summary["source_seconds"] - summary["kept_seconds"]),
@@ -590,14 +590,14 @@ def show_window(resolve_obj, fusion_obj, bmd_obj):
             ]
             if summary["notes"]:
                 lines.append("")
-                lines.append("Märkused:")
+                lines.append("Notes:")
                 lines.extend("• " + note for note in summary["notes"])
             text = "\n".join(lines)
             log.PlainText = text
             print(text)
             refresh_info()
         except Exception as exc:
-            log.PlainText = "Viga: {}".format(exc)
+            log.PlainText = "Error: {}".format(exc)
 
     window.On[WINDOW_ID].Close = on_close
     window.On["cut"].Clicked = on_cut
@@ -642,12 +642,12 @@ def get_bmd_obj():
 def main():
     resolve_obj = get_resolve_obj()
     if not resolve_obj:
-        print("Cutter: DaVinci Resolve ei ole käivitatud või scripting ei ole lubatud.")
+        print("Cutter: DaVinci Resolve is not running or scripting is not allowed.")
         return
     fusion_obj = get_fusion_obj(resolve_obj)
     bmd_obj = get_bmd_obj()
     if not fusion_obj or not bmd_obj:
-        print("Cutter: UI pole saadaval. Käivita skript Resolve'is: Workspace > Scripts > Utility > Cutter.")
+        print("Cutter: UI is not available. Run this script inside Resolve: Workspace > Scripts > Utility > Cutter.")
         return
     show_window(resolve_obj, fusion_obj, bmd_obj)
 

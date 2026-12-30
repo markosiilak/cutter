@@ -1,21 +1,21 @@
-# Avaldamine: Homebrew ja npm
+# Publishing: Homebrew and npm
 
-Projekt on pakendatud kahel viisil:
+The project is packaged in two ways:
 
-- **Homebrew** – `packaging/homebrew/Formula/cutter.rb`, mis ehitab binaari allikast
-  (sobib isikliku tap'i jaoks; `homebrew-core` vajab tavaliselt suuremat tuntust).
-- **npm** – `npm/` kaust, mis saadab kaasa natiivse binaari ja väikese JS-käiviti
+- **Homebrew** – `packaging/homebrew/Formula/cutter.rb`, which builds the binary from source
+  (suitable for a personal tap; `homebrew-core` usually needs more popularity).
+- **npm** – the `npm/` directory, which ships a native binary and a small JS launcher
   (`@siilak/cutter`).
 
-Enne avaldamist asenda kõikjal platshoidik `USERNAME` oma GitHubi/npm kasutajanimega
-ning `REPLACE_WITH_COMMIT_SHA` õige commiti sha-ga:
+Before publishing, replace the `USERNAME` placeholder everywhere with your GitHub/npm username
+and `REPLACE_WITH_COMMIT_SHA` with the correct commit SHA:
 
 ```bash
 grep -rl USERNAME . --exclude-dir=target
 grep -rl REPLACE_WITH_COMMIT_SHA . --exclude-dir=target
 ```
 
-## 1. Git repositoorium ja esimene release
+## 1. Git repository and first release
 
 ```bash
 git init
@@ -30,7 +30,7 @@ gh release create v0.1.0 --generate-notes
 
 ## 2. Homebrew tap
 
-Homebrew valemid elavad eraldi tap-repos (`homebrew-cutter`):
+Homebrew formulae live in a separate tap repository (`homebrew-cutter`):
 
 ```bash
 gh repo create homebrew-cutter --public --clone
@@ -38,13 +38,13 @@ mkdir -p homebrew-cutter/Formula
 cp packaging/homebrew/Formula/cutter.rb homebrew-cutter/Formula/cutter.rb
 ```
 
-Täida valemis `USERNAME`, tag ja `revision` (täispikk commit sha):
+Fill in `USERNAME`, the tag, and `revision` (full commit SHA) in the formula:
 
 ```bash
-git rev-parse v0.1.0   # cutter repo sees
+git rev-parse v0.1.0   # cutter repo SHA
 ```
 
-Seejärel avalda tap ja paigalda:
+Then publish the tap and install:
 
 ```bash
 cd homebrew-cutter
@@ -53,32 +53,32 @@ brew tap USERNAME/cutter
 brew install USERNAME/cutter/cutter
 ```
 
-Kontroll: `brew test USERNAME/cutter/cutter` ja `brew audit --strict cutter`.
+Check: `brew test USERNAME/cutter/cutter` and `brew audit --strict cutter`.
 
-> Alternatiiv: kui tahad levitada valmis binaari ilma Rusti ehitamiseta, tee
-> hoopis **cask** (`Casks/cutter.rb`), mis laeb GitHubi release'ist `.tar.gz` ja
-> kontrollib sha256-ga.
+> Alternative: if you want to distribute a prebuilt binary without building Rust,
+> create a **cask** (`Casks/cutter.rb`) instead, which downloads the `.tar.gz`
+> from the GitHub release and verifies it with sha256.
 
 ## 3. npm
 
 ```bash
 cd npm
 npm login
-./scripts/prepare.sh   # ehitab release-binaari ja kopeerib selle npm/bin/cutter-<platvorm>
+./scripts/prepare.sh   # builds the release binary and copies it to npm/bin/cutter-<platform>
 npm publish
 ```
 
-Kasutamine:
+Usage:
 
 ```bash
 npx @siilak/cutter video.mp4
-# või globaalselt
+# or globally
 npm install -g @siilak/cutter
 cutter video.mp4
 ```
 
-`prepare.sh` lisab ainult selle platvormi binaari, kus seda jooksutad. Avalikuks
-paketiks lisa ka teised platvormid, nt:
+`prepare.sh` adds only the binary for the platform you run it on. For a public
+package, add the other platforms too, e.g.:
 
 ```bash
 rustup target add x86_64-apple-darwin
@@ -86,18 +86,18 @@ cargo build --release --target x86_64-apple-darwin
 cp target/x86_64-apple-darwin/release/cutter npm/bin/cutter-darwin-x64
 ```
 
-Käiviti `bin/cutter.js` valib binaari `process.platform` + `process.arch` järgi ja
-annab selge vea, kui selle platvormi binaar paketis puudub.
+The launcher `bin/cutter.js` selects the binary by `process.platform` + `process.arch` and
+gives a clear error if the package has no binary for that platform.
 
-## 4. Uue versiooni avaldamine
+## 4. Publishing a new version
 
-1. Tõsta versiooni `Cargo.toml`-is ja `npm/package.json`-is.
-2. Uuenda Homebrew valemis `tag` ja `revision`.
-3. `git tag vX.Y.Z && git push origin vX.Y.Z` + GitHubi release.
+1. Bump the version in `Cargo.toml` and `npm/package.json`.
+2. Update the Homebrew formula's `tag` and `revision`.
+3. `git tag vX.Y.Z && git push origin vX.Y.Z` + GitHub release.
 4. `brew` tap: commit + push; npm: `./scripts/prepare.sh && npm publish`.
 
-## Märkused
+## Notes
 
-- Litsents on MIT (`LICENSE`) – vaheta vabalt, kui eelistad teist.
-- `crates.io` avaldamine (`cargo publish`) on samuti võimalik, kuid paketi nimi
-  `cutter` võib olla juba hõivatud – kontrolli `cargo search cutter`.
+- The license is MIT (`LICENSE`) – change it freely if you prefer another one.
+- Publishing to `crates.io` (`cargo publish`) is also possible, but the package name
+  `cutter` may already be taken – check `cargo search cutter`.

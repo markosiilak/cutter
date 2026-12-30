@@ -40,7 +40,7 @@ func parseDroppedFCPXML(_ data: Data) throws -> DroppedClip {
           let rep = asset.elements(forName: "media-rep").first(where: { attr($0, "kind") != "proxy-media" }),
           let src = attr(rep, "src"), let url = URL(string: src), url.isFileURL
     else {
-        throw CutterError("Lohistatud klipist ei leidnud meediafaili. Lohista tavaline klipp, mitte projekt ega liitklipp.")
+        throw CutterError("No media file found for the dropped clip. Drop a regular clip, not a project or compound clip.")
     }
 
     var dropped = DroppedClip(url: url)
@@ -123,7 +123,7 @@ func makeFCPXML(media: MediaInfo, ranges: [TimeSpan], assetUID: String? = nil, b
         record += end - start
         previousEnd = end
     }
-    if clips.isEmpty { throw CutterError("Valitud osas kõnet ei leitud. Proovi madalamat läve.") }
+    if clips.isEmpty { throw CutterError("No speech found in the selection. Try a lower threshold.") }
 
     let rep = element("media-rep", [("kind", "original-media"), ("src", media.url.absoluteString)])
     if let bookmark {
@@ -150,7 +150,7 @@ func makeFCPXML(media: MediaInfo, ranges: [TimeSpan], assetUID: String? = nil, b
         ("audioLayout", media.audioChannels == 1 ? "mono" : "stereo"), ("audioRate", "48k"),
     ], [element("spine", [], clips)])
     let event = element("event", [("name", "Cutter")], [
-        element("project", [("name", "\(media.name) (lõigatud)")], [sequence]),
+        element("project", [("name", "\(media.name) (cut)")], [sequence]),
     ])
 
     let document = XMLDocument(rootElement: element("fcpxml", [("version", "1.13")], [resources, event]))

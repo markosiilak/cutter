@@ -123,19 +123,19 @@ fcp/build.sh --install   # builds and installs to ~/Applications
 Restart Final Cut Pro and open **Window > Extensions > Cutter**. Select a clip or a range in
 the timeline and move the pointer over the panel. Cutter sends **⌘C** to Final
 Cut and reads the selection, which replaces the clipboard. This needs permission
-under System Settings > Privacy & Security > Accessibility (press **Kasuta
-timeline'i valikut** once to request it; an ad-hoc signed rebuild needs it
+under System Settings > Privacy & Security > Accessibility (press **Use
+Timeline Selection** once to request it; an ad-hoc signed rebuild needs it
 again). It reads Final Cut's private clipboard format, so an update of Final Cut
 may break it. You can also drag a clip from
 the browser onto the panel. Adjust the sliders, then drag the result back onto
-an event (or use **Ava Final Cutis** / **Salvesta FCPXML…**).
+an event (or use **Open in Final Cut** / **Save FCPXML…**).
 
 #### Hotkey
 
 `fcp/hotkey.sh` installs a menu bar app. Select a clip or range in the timeline
 and press **⌃⌥C**. By default the silence is ripple-deleted from that timeline
 with Final Cut's own commands, after making a project snapshot; hold **Esc** to
-stop. Turn off **Kirjuta timeline üle** to get a new project instead. It needs an
+stop. Turn off **Overwrite timeline** to get a new project instead. It needs an
 English Final Cut Pro with the default keyboard shortcuts. It also
 needs the Accessibility permission (to send ⌘C), replaces the clipboard, and
 asks for the permission again after a rebuild. Settings are in the ✂︎ menu.
@@ -145,25 +145,36 @@ Developer ID signature (`SIGN_IDENTITY`) and notarization.
 
 ### DaVinci Resolve script
 
-`resolve/Cutter.py` is a DaVinci Resolve script that removes silence from the
-current timeline. It uses the `cutter` CLI for audio analysis and builds a new
-timeline containing only the speech parts of the clips on video track 1; the
-original media is untouched and nothing is re-encoded.
+[`resolve/Cutter.py`](./resolve/Cutter.py) is a DaVinci Resolve script that
+removes silence from the active timeline. It uses the `cutter` CLI for audio
+analysis and builds a new timeline containing only the speech parts of the
+clips on video track 1; the original media is untouched and nothing is
+re-encoded.
+
+Requirements: DaVinci Resolve (tested with Resolve 21 on macOS), `cutter` on
+`PATH` (or `CUTTER_PATH`) and `ffmpeg`/`ffprobe` on `PATH`.
 
 ```bash
-resolve/install.sh              # installs Cutter.py for the current user
+resolve/install.sh              # copies Cutter.py into the user's Resolve Scripts folder
 resolve/install.sh --uninstall
 ```
 
-Restart DaVinci Resolve and run **Workspace > Scripts > Utility > Cutter**.
-The script analyzes the active timeline. If timeline mark in/out (I/O) is set,
-only that range is processed. Clips without audio (or with an unreadable media
-file) are kept whole, and the result window lists any skipped clips. The new
-timeline is named `<name> Cutter` and becomes the active timeline.
+Restart DaVinci Resolve and run **Workspace > Scripts > Utility > Cutter**
+(available on every page). The script analyzes the active timeline with these
+settings:
 
-The script needs `cutter` (on `PATH`, or `CUTTER_PATH`) and `ffmpeg`/`ffprobe`
-available. Only video track 1 is processed; transitions, color grades, effects
-and other tracks are not copied to the new timeline.
+- **Threshold** (`-t`) – silence threshold in dBFS (default `-35`)
+- **Padding** (`-p`) – padding around speech in ms (default `200`)
+- **Min. pause** – pauses shorter than this are kept (default `300` ms)
+- **Window** – RMS analysis window in ms (default `20`)
+
+If timeline mark in/out (**I/O**) is set, only that range is processed. Clips
+without audio (or with an unreadable media file) are kept whole, and the result
+window lists any skipped clips. The new timeline is named `<name> Cutter` and
+becomes the active timeline.
+
+Only video track 1 is processed; transitions, color grades, effects and other
+tracks are not copied to the new timeline.
 
 ### MCP server
 

@@ -18,10 +18,10 @@ struct Editor {
     /// Stops as soon as the user presses Esc or leaves Final Cut.
     func checkStillSafe() throws {
         if CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_Escape)) {
-            throw CutterError("Katkestatud (Esc).")
+            throw CutterError("Cancelled (Esc).")
         }
         if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
-            throw CutterError("Katkestatud: Final Cut pole enam esiplaanil.")
+            throw CutterError("Cancelled: Final Cut is no longer in front.")
         }
     }
 
@@ -46,18 +46,18 @@ struct Editor {
         func children(_ element: AXUIElement) -> [AXUIElement] {
             attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
-        guard let bar = attribute(root, kAXMenuBarAttribute) else { throw CutterError("Final Cuti menüüd ei leidnud.") }
+        guard let bar = attribute(root, kAXMenuBarAttribute) else { throw CutterError("Could not find Final Cut's menus.") }
         var element = bar as! AXUIElement
         for (depth, title) in path.enumerated() {
             // Below the menu bar every item holds one menu with the real items.
             let items = depth == 0 ? children(element) : children(element).flatMap(children)
             guard let next = items.first(where: { attribute($0, kAXTitleAttribute) as? String == title }) else {
-                throw CutterError("Menüükäsku ei leidnud: \(path.joined(separator: " > ")). Final Cut peab olema inglise keeles.")
+                throw CutterError("Menu command not found: \(path.joined(separator: " > ")). Final Cut must be in English.")
             }
             element = next
         }
         guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
-            throw CutterError("Menüükäsk ei õnnestunud: \(path.joined(separator: " > "))")
+            throw CutterError("Menu command failed: \(path.joined(separator: " > "))")
         }
     }
 
@@ -68,7 +68,7 @@ struct Editor {
         try menu(["Edit", "Copy Timecode"])
         for _ in 0..<40 where pasteboard.changeCount == before { try await pause(25) }
         guard pasteboard.changeCount != before, let text = pasteboard.string(forType: .string) else {
-            throw CutterError("Ajakoodi ei õnnestunud lugeda.")
+            throw CutterError("Could not read the timecode.")
         }
         return text
     }
@@ -79,7 +79,7 @@ struct Editor {
         try await press(kVK_Return)
         try await pause(60)
         guard timecode.frames(try await playhead()) == frame else {
-            throw CutterError("Mänguposti ei õnnestunud õigesse kohta viia. Midagi selles kohas ei kustutatud.")
+            throw CutterError("Could not move the playhead to the right position. Nothing was deleted at this position.")
         }
     }
 

@@ -6,16 +6,16 @@ import Carbon.HIToolbox
 import ServiceManagement
 
 private let choices: [(key: String, title: String, unit: String, values: [Double], initial: Double)] = [
-    ("threshold", "Lävi", "dB", [-30, -35, -40, -45, -50, -55], -45),
-    ("padding", "Varu", "ms", [0, 100, 200, 300, 500], 200),
-    ("minSilence", "Min. paus", "ms", [200, 300, 500, 800, 1200], 300),
+    ("threshold", "Threshold", "dB", [-30, -35, -40, -45, -50, -55], -45),
+    ("padding", "Padding", "ms", [0, 100, 200, 300, 500], 200),
+    ("minSilence", "Min. pause", "ms", [200, 300, 500, 800, 1200], 300),
 ]
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var busy = false
-    private var lastResult = "Vali timeline'il klipp ja vajuta ⌃⌥C"
+    private var lastResult = "Select a clip in the timeline and press ⌃⌥C"
     private var hotKey: EventHotKeyRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let id = EventHotKeyID(signature: 0x4355_5452, id: 1) // "CUTR"
         if RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(controlKey | optionKey), id,
                                GetApplicationEventTarget(), 0, &hotKey) != noErr {
-            fail("Kiirklahv ⌃⌥C on juba kasutusel.")
+            fail("The ⌃⌥C shortcut is already in use.")
         }
         if !CGPreflightPostEventAccess() { CGRequestPostEventAccess() }
     }
@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         menu.addItem(withTitle: lastResult, action: nil, keyEquivalent: "")
         if !CGPreflightPostEventAccess() {
-            add("Anna Accessibility luba…", #selector(openAccessibility), to: menu)
+            add("Grant Accessibility permission…", #selector(openAccessibility), to: menu)
         }
         menu.addItem(.separator())
         for choice in choices {
@@ -56,11 +56,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             parent.submenu = submenu
         }
-        add("Kirjuta timeline üle", #selector(toggleInPlace), to: menu).state =
+        add("Overwrite timeline", #selector(toggleInPlace), to: menu).state =
             UserDefaults.standard.bool(forKey: "inPlace") ? .on : .off
         menu.addItem(.separator())
-        add("Käivita koos arvutiga", #selector(toggleLogin), to: menu).state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(withTitle: "Sulge Cutter", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        add("Launch at login", #selector(toggleLogin), to: menu).state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(withTitle: "Quit Cutter", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     }
 
     @discardableResult
@@ -109,7 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let fcpURL = fcp.bundleURL
         else { NSSound.beep(); return }
         guard CGPreflightPostEventAccess() else {
-            fail("Luba Cutter Hotkey: System Settings > Privacy & Security > Accessibility.")
+            fail("Allow Cutter Hotkey: System Settings > Privacy & Security > Accessibility.")
             return
         }
         busy = true
@@ -128,13 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 let project = try await self.cut(clip)
                 let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(clip.url.deletingPathExtension().lastPathComponent) (lõigatud).fcpxml")
+                    .appendingPathComponent("\(clip.url.deletingPathExtension().lastPathComponent) (cut).fcpxml")
                 try project.xml.write(to: url)
                 _ = try await NSWorkspace.shared.open([url], withApplicationAt: fcpURL, configuration: .init())
-                self.lastResult = String(format: "Viimane: %d lõiku, %d:%02d", project.clipCount,
+                self.lastResult = String(format: "Last: %d cuts, %d:%02d", project.clipCount,
                                          Int(project.keptSeconds) / 60, Int(project.keptSeconds) % 60)
                 if clip.assetCount > 1 {
-                    self.fail("Valikus oli mitu eri faili. Lõigatud on ainult esimese faili klipid.")
+                    self.fail("The selection contains multiple different files. Only the clips from the first file were cut.")
                 }
             } catch {
                 self.fail(error.localizedDescription)
@@ -162,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard pasteboard.changeCount != before,
               let data = pasteboard.data(forType: .init(timelinePasteboardType))
-        else { throw CutterError("Vali enne timeline'il klipp või lõik.") }
+        else { throw CutterError("Select a clip or range in the timeline first.") }
         return try parseTimelinePasteboard(data)
     }
 
@@ -185,11 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @MainActor private func cutInPlace(_ clip: DroppedClip, in fcp: NSRunningApplication) async throws {
         if clip.assetCount > 1 {
-            throw CutterError("Ülekirjutamiseks vali ühe faili klipid.")
+            throw CutterError("To overwrite, select clips from a single file.")
         }
         let (media, speech) = try await analyse(clip)
         if restrict(speech, to: clip.selections).isEmpty {
-            throw CutterError("Valitud osas kõnet ei leitud. Proovi madalamat läve.")
+            throw CutterError("No speech found in the selection. Try a lower threshold.")
         }
         let editor = Editor(app: fcp)
         let timecode = Timecode(fps: Int(media.rate.fps.rounded()), drop: false)
@@ -207,20 +207,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let start = counter.frames(first), let end = counter.frames(last),
               end - start == length || end - start == length - 1
         else {
-            throw CutterError("Valik peab olema üks klipp või järjestikused klipid ilma tühimiketa. Midagi ei muudetud.")
+            throw CutterError("The selection must be one clip or consecutive clips without gaps. Nothing was changed.")
         }
         let silent = silentFrames(speech: speech, selections: clip.selections,
                                   fps: media.rate.fps, timelineStart: start)
-        if silent.isEmpty { throw CutterError("Vaikust ei leitud, midagi ei muudetud.") }
+        if silent.isEmpty { throw CutterError("No silence found. Nothing was changed.") }
 
         let seconds = silent.reduce(0) { $0 + $1.count } / timecode.fps
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Eemaldan \(silent.count) vaikset lõiku (\(seconds / 60) min \(seconds % 60) s)"
-        alert.informativeText = "Projekti muudetakse. Enne tehakse sellest koopia (Snapshot). "
-            + "Ära puuduta klaviatuuri ega hiirt. Katkestamiseks hoia all Esc."
-        alert.addButton(withTitle: "Lõika")
-        alert.addButton(withTitle: "Loobu")
+        alert.messageText = "Removing \(silent.count) silent cuts (\(seconds / 60) min \(seconds % 60) s)"
+        alert.informativeText = "The project will be modified. A snapshot is made first. "
+            + "Do not touch the keyboard or mouse. Hold Esc to cancel."
+        alert.addButton(withTitle: "Cut")
+        alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         fcp.activate()
         try await editor.pause(800)
@@ -230,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try await editor.delete(silent, counter, inclusive: end - start == length - 1) {
             self.item.button?.title = "✂︎ \($0)"
         }
-        lastResult = "Viimane: eemaldatud \(silent.count) lõiku, \(seconds / 60) min \(seconds % 60) s"
+        lastResult = "Last: removed \(silent.count) cuts, \(seconds / 60) min \(seconds % 60) s"
         NSSound(named: "Glass")?.play()
     }
 }

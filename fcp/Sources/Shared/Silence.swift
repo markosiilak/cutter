@@ -24,7 +24,7 @@ private let sampleRate = 16_000
 /// Root-mean-square level (dBFS) of each window of the first audio track.
 func windowLevels(asset: AVAsset, windowMs: Double) async throws -> [Double] {
     guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
-        throw CutterError("Klipil puudub helirada.")
+        throw CutterError("The clip has no audio track.")
     }
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
@@ -38,7 +38,7 @@ func windowLevels(asset: AVAsset, windowMs: Double) async throws -> [Double] {
     ])
     reader.add(output)
     guard reader.startReading() else {
-        throw reader.error ?? CutterError("Heli ei õnnestunud lugeda.")
+        throw reader.error ?? CutterError("Could not read the audio.")
     }
 
     let windowSamples = max(1, Int(Double(sampleRate) * windowMs / 1000))
@@ -59,7 +59,7 @@ func windowLevels(asset: AVAsset, windowMs: Double) async throws -> [Double] {
         let status = data.withUnsafeMutableBytes {
             CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!)
         }
-        guard status == kCMBlockBufferNoErr else { throw CutterError("Heli ei õnnestunud lugeda.") }
+        guard status == kCMBlockBufferNoErr else { throw CutterError("Could not read the audio.") }
         for sample in data {
             let value = Double(min(max(sample, -1), 1))
             sum += value * value
@@ -68,10 +68,10 @@ func windowLevels(asset: AVAsset, windowMs: Double) async throws -> [Double] {
         }
     }
     if reader.status == .failed {
-        throw reader.error ?? CutterError("Heli lugemine katkes.")
+        throw reader.error ?? CutterError("Audio reading was interrupted.")
     }
     if filled > 0 { flush() }
-    if levels.isEmpty { throw CutterError("Helirada on tühi.") }
+    if levels.isEmpty { throw CutterError("The audio track is empty.") }
     return levels
 }
 
